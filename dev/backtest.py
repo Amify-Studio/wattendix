@@ -1,8 +1,10 @@
 """Replay the daily estimate on the recorded history of the development instance.
 
-For each past day, the model is learned without that day, then the day's total
-is estimated at several hours from what was consumed so far. Prints the mean
-absolute error of each method.
+For each past day, the model is learned on the days before it only (as it is
+at night in production), then the day's total is estimated at several hours
+from what was consumed so far. Prints the mean absolute error of each method:
+the learned table alone ("table"), with the recent correction ("model"), and
+the mean of the last 7 days ("average").
 
     python dev/backtest.py [energy_entity] [temperature_entity]
 """
@@ -52,12 +54,17 @@ def main() -> None:
     prices = Tariff(MODE_PEAK, peak=0.1807, offpeak=0.1387, ranges=parse_ranges("23:10-07:11")).hour_prices()
     days = [d for d in load(energy, temperature) if d.get("t") is not None and mdl.clean_day(d["h"], 36)]
     print(len(days), "usable days")
-    errors: dict[str, dict[int, list[float]]] = {m: {h: [] for h in HOURS} for m in ("model", "average")}
+    errors: dict[str, dict[int, list[float]]] = {
+        m: {h: [] for h in HOURS} for m in ("table", "model", "average")
+    }
     seasons: dict[str, list[float]] = {"cold": [], "mild": []}
     for index, day in enumerate(days):
         if index < 30:
             continue
-        model = mdl.learn(days[:index] + days[index + 1:], prices, 36)
+        model = mdl.learn(days[max(0, index - 400):index], prices, 36)
+        if not model["ready"]:
+            continue
+        table = dict(model, recent={})
         costs = [h * p for h, p in zip(mdl.clean_day(day["h"], 36), prices)]
         total = sum(costs)
         recent = [sum(h * p for h, p in zip(mdl.clean_day(d["h"], 36), prices)) for d in days[index - 7:index]]
@@ -65,8 +72,9 @@ def main() -> None:
         for hour in HOURS:
             done = sum(costs[:hour])
             for method in errors:
-                expected = mdl.expected(model, day["t"], "cost") if method == "model" else None
-                profile = mdl.profile(model, day["t"], "cost") if method == "model" else None
+                used = {"model": model, "table": table}.get(method)
+                expected = mdl.expected(used, day["t"], "cost") if used else None
+                profile = mdl.profile(used, day["t"], "cost") if used else None
                 remaining, _ = remaining_today(done, expected, profile, hour, average)
                 error = abs(done + remaining - total) / total * 100
                 errors[method][hour].append(error)

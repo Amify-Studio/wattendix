@@ -120,7 +120,7 @@ La carte s'adapte à ce que vous avez configuré :
 
 - **Les compteurs sont remplis dès l'installation** : Wattendix reprend l'historique de Home Assistant pour les périodes en cours et précédentes. Les coûts de cet historique sont estimés au tarif du jour de l'installation.
 - **Le modèle météo demande 14 jours d'historique avec température.** D'ici là, l'estimation du jour utilise la moyenne des 7 derniers jours, et la carte l'indique par une pastille orange « apprentissage ». Avec un thermomètre déjà historisé, le modèle est prêt dès le premier démarrage.
-- **Le modèle se réapprend chaque nuit**, sans réglage.
+- **Le modèle se réapprend chaque nuit**, sans réglage. Il compare aussi les 7 derniers jours à ce qu'il prévoyait et corrige ses prévisions d'autant : si le logement se met à consommer plus (ou moins) qu'avant à température égale, l'estimation suit en une semaine.
 
 ## En cas de souci
 

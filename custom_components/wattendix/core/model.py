@@ -3,13 +3,18 @@
 From past days (24 hourly kWh values + the day's temperature) it builds:
 - a table of the mean daily consumption per 2 °C temperature bin (typically
   U-shaped: heating on the left, cooling on the right);
-- for each bin, the cumulative share of the day already consumed at each hour.
+- for each bin, the cumulative share of the day already consumed at each hour;
+- a recent correction: what the home really used over the last days divided
+  by what the table expected at their observed temperature. The table spans
+  more than a year, so without it a change of habits (a new appliance, a
+  heat pump drawing more than last winter) would take a year to show.
 
 Nothing here is specific to a home: everything comes from the data.
 """
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 BIN_WIDTH = 2.0
@@ -17,6 +22,9 @@ MIN_DAYS = 14  # days needed before the model is used
 MIN_BIN_DAYS = 3  # days needed for a bin to count
 MIN_PROFILE_DAYS = 8  # days needed for a temperature-specific hourly profile
 MIN_VALID_HOURS = 22
+RECENT_DAYS = 7  # window of the recent correction
+MIN_RECENT_DAYS = 4  # days needed in that window for the correction to apply
+RECENT_LIMITS = (0.6, 1.5)  # a week away or a party must not distort the next days
 
 
 def _bin(temp: float) -> int:
@@ -57,6 +65,7 @@ def learn(
 ) -> dict[str, Any]:
     """Build the model. ``days``: [{"date", "t": float|None, "h": [24 values]}]."""
     rows: list[tuple[int, list[float], list[float] | None]] = []
+    dated: list[tuple[str, float, list[float], list[float] | None]] = []
     for day in days:
         if day.get("t") is None:
             continue
@@ -65,6 +74,7 @@ def learn(
             continue
         costs = [h * p for h, p in zip(hours, hour_prices)] if hour_prices else None
         rows.append((_bin(day["t"]), hours, costs))
+        dated.append((str(day.get("date") or ""), day["t"], hours, costs))
 
     def profiles(selection: list[tuple[int, list[float], list[float] | None]]) -> dict[str, Any]:
         kwh = [sum(r[1][h] for r in selection) for h in range(24)]
@@ -97,13 +107,57 @@ def learn(
             entry.update(model["global"])
         model["bins"].append(entry)
     model["ready"] = len(rows) >= MIN_DAYS and len(model["bins"]) >= 1
+    model["recent"] = _recent(model, dated)
     return model
+
+
+def _recent(
+    model: dict[str, Any], dated: list[tuple[str, float, list[float], list[float] | None]]
+) -> dict[str, Any]:
+    """Ratio real / expected over the last ``RECENT_DAYS`` days of the data."""
+    out: dict[str, Any] = {"days": 0}
+    if not model["ready"] or not dated:
+        return out
+    dated = sorted(dated, key=lambda r: r[0])
+    window = dated[-RECENT_DAYS:]
+    try:  # only the days of the last week of data, not older ones before a gap
+        last = date.fromisoformat(window[-1][0])
+        window = [r for r in window if (last - date.fromisoformat(r[0])).days < RECENT_DAYS]
+    except ValueError:
+        pass
+    if len(window) < MIN_RECENT_DAYS:
+        return out
+    out["days"] = len(window)
+    for key, index in (("kwh", 2), ("cost", 3)):
+        if index == 3 and any(r[3] is None for r in window):
+            continue
+        real = sum(sum(r[index]) for r in window)  # type: ignore[arg-type]
+        expect = [_table(model, r[1], key) for r in window]
+        if None in expect or sum(expect) <= 0:  # type: ignore[arg-type]
+            continue
+        ratio = real / sum(expect)  # type: ignore[arg-type]
+        out[key] = round(min(max(ratio, RECENT_LIMITS[0]), RECENT_LIMITS[1]), 4)
+    return out
 
 
 def expected(model: dict[str, Any] | None, temp: float | None, key: str) -> float | None:
     """Expected daily ``key`` ('kwh' or 'cost') at mean temperature ``temp``."""
     if not model or not model.get("ready") or temp is None:
         return None
+    value = _table(model, temp, key)
+    if value is None:
+        return None
+    return value * correction(model, key)
+
+
+def correction(model: dict[str, Any] | None, key: str) -> float:
+    """Recent correction applied to the table (1 when unknown)."""
+    recent = (model or {}).get("recent") or {}
+    return recent.get(key) or recent.get("kwh") or 1.0
+
+
+def _table(model: dict[str, Any], temp: float, key: str) -> float | None:
+    """Value read from the learned table, without the recent correction."""
     bins = [b for b in model["bins"] if key in b]
     if not bins:
         return None

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The weather model corrects its table by what the home really used over the last 7 days against what it expected at their temperatures (bounded between 0.6 and 1.5). A home that uses more than in the year the table was learned on no longer stays underestimated: on a real winter, the error of the midnight day estimate drops from 14.6 % (bias −14.5 %) to 7.9 % (no bias). The *Estimation method* sensor shows it as `recent_correction` and `recent_correction_days`.
+- `dev/backtest.py` learns each day on the days before it only, as in production.
+
 ## 0.3.2
 
 - At the end of the first meter, the setup wizard says to reload the page before adding the card: Home Assistant only loads the card of a newly installed integration when the page opens again. The guides say it too.

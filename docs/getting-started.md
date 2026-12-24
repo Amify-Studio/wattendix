@@ -120,7 +120,7 @@ The card adapts to what you configured:
 
 - **Counters are filled from day one**: Wattendix reads Home Assistant's history for the current and previous periods. Costs of that history are estimated at the rate in force on installation day.
 - **The weather model needs 14 days of history with a temperature.** Until then the day's estimate uses the average of the last 7 days, and the card says so with an orange "learning" chip. With a thermometer that already has a history, the model is ready on first start.
-- **The model is relearned every night**, with nothing to tune.
+- **The model is relearned every night**, with nothing to tune. It also compares the last 7 days with what it expected and scales its estimates accordingly: if the home starts using more (or less) than before at the same temperature, the estimate follows within a week.
 
 ## Troubleshooting
 

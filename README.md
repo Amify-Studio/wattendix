@@ -113,13 +113,13 @@ En disposition `table`, la même information tient dans un tableau résumé (une
 ## Comment l'estimation est calculée
 
 - **Heure** : rythme de l'heure précédente.
-- **Jour** : consommation attendue pour la température du jour × part de la journée restant à venir (profil horaire appris), corrigée par le rythme observé depuis minuit. Plus la journée avance, plus le rythme réel pèse (rapport borné entre 0,5 et 2).
+- **Jour** : consommation attendue pour la température du jour × part de la journée restant à venir (profil horaire appris), corrigée par le rythme observé depuis minuit. La consommation attendue est celle de la table apprise, multipliée par la **correction récente** : ce que le logement a réellement consommé sur les 7 derniers jours, divisé par ce que la table prévoyait à leurs températures (bornée entre 0,6 et 1,5). Un changement d'habitudes ou une pompe à chaleur qui consomme plus que l'hiver précédent se voit ainsi en une semaine, et non au bout d'un an. Plus la journée avance, plus le rythme réel pèse (rapport borné entre 0,5 et 2).
 - **Semaine, mois** : reste d'aujourd'hui + valeur attendue de chaque jour restant, d'après les prévisions ; moyenne des 7 derniers jours au-delà de l'horizon des prévisions.
 - **Année** : en kWh, mêmes mois que l'an dernier quand ils sont connus ; sinon moyenne des derniers mois.
 
-Tant que l'historique est insuffisant (moins de 14 jours avec température), l'estimation du jour utilise la **moyenne des 7 derniers jours**. Le capteur *Méthode d'estimation* indique la méthode en cours (`Modèle météo`, `Moyenne des 7 derniers jours`, `Rythme du jour`) et, dans ses attributs, la table apprise, la température retenue et le décalage mesuré entre votre thermomètre et les prévisions.
+Tant que l'historique est insuffisant (moins de 14 jours avec température), l'estimation du jour utilise la **moyenne des 7 derniers jours**. Le capteur *Méthode d'estimation* indique la méthode en cours (`Modèle météo`, `Moyenne des 7 derniers jours`, `Rythme du jour`) et, dans ses attributs, la table apprise, la correction récente (`recent_correction`, `recent_correction_days`), la température retenue et le décalage mesuré entre votre thermomètre et les prévisions.
 
-Sur un an de données réelles d'une maison chauffée par pompe à chaleur, l'erreur moyenne de l'estimation du jour (rejouée à 6 h, 9 h, 12 h, 15 h, 18 h et 21 h, modèle appris sans le jour testé) passe de 9,8 % avec la moyenne des 7 jours à 6,1 % avec le modèle. `dev/backtest.py` rejoue ce test.
+Sur un an de données réelles d'une maison chauffée par pompe à chaleur, l'erreur moyenne de l'estimation du jour (rejouée à 6 h, 9 h, 12 h, 15 h, 18 h et 21 h, modèle appris chaque jour sur les seuls jours précédents) est de 9,4 % avec la moyenne des 7 jours et de 6,0 % avec le modèle (6,3 % sans la correction récente). Sur un hiver où la pompe à chaleur consommait 27 % de plus par degré-jour que l'hiver précédent, l'estimation faite à minuit passe de 14,6 % d'erreur (biais de −14,5 %) à 7,9 % (biais nul) grâce à cette correction. `dev/backtest.py` rejoue ce test.
 
 ## Entités
 
@@ -140,7 +140,7 @@ Wattendix is a Home Assistant integration shipped with its Lovelace card. From a
 - **Only one sensor is required**: the home's total consumption, as an energy counter (Wh, kWh, MWh) or a power sensor (W, kW). Everything else is optional and can be changed later from *Configure*.
 - **Price**: flat rate, peak / off-peak with editable time ranges, or an existing price entity. Prices apply when energy is used; a rate change never recomputes the past.
 - **Standing charge** spread over the days of the month, remembering the last known value.
-- **Self-learned weather model**: with an outdoor temperature, Wattendix learns from the recorder how much the home uses depending on the day's temperature and at which hours. Until 14 days are available it falls back to the average of the last 7 days; the *Estimation method* sensor tells which one is in use.
+- **Self-learned weather model**: with an outdoor temperature, Wattendix learns from the recorder how much the home uses depending on the day's temperature and at which hours, then scales it by what the last 7 days really used against what it expected, so a change of habits shows within a week. Until 14 days are available it falls back to the average of the last 7 days; the *Estimation method* sensor tells which one is in use.
 - **Heating** (optional): degree-days and heat pump consumption against what the weather calls for.
 - **Guarded counter**: a reset to zero or an absurd jump of the source is not counted.
 

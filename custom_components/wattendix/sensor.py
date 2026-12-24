@@ -70,6 +70,7 @@ def _period_attrs(period: str, q: str) -> Callable[[Snapshot, WattendixControlle
 
 def _method_attrs(snap: Snapshot, controller: WattendixController) -> dict[str, Any]:
     model = controller.engine.d.get("model") or {}
+    recent = model.get("recent") or {}
     return {
         "reason": snap["reason"],
         "days_learned": snap["model_days"],
@@ -81,6 +82,8 @@ def _method_attrs(snap: Snapshot, controller: WattendixController) -> dict[str, 
         "forecast_days": snap["forecast_days"],
         "expected_energy_today": _r(snap["expected_today"].get("kwh")),
         "expected_cost_today": _r(snap["expected_today"].get("cost")),
+        "recent_correction": recent.get("kwh"),
+        "recent_correction_days": recent.get("days", 0),
         "table": snap["model_bins"],
     }
 

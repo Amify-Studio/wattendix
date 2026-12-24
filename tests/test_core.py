@@ -185,6 +185,33 @@ def test_model_learns_u_shape() -> None:
     assert profile[7] == pytest.approx(7 * 0.6 / (0.6 * 8 + 1.2 * 16), abs=0.01)
 
 
+def test_model_recent_correction() -> None:
+    days = synthetic_days()
+    for i, day in enumerate(days):
+        day["date"] = (datetime(2025, 1, 1) + timedelta(days=i)).date().isoformat()
+    base = mdl.learn(days, [0.2] * 24, 36)
+    assert base["recent"]["kwh"] == pytest.approx(1.0, abs=0.08)
+    # The home now uses 30 % more at the same temperature.
+    for day in days[-7:]:
+        day["h"] = [h * 1.3 for h in day["h"]]
+    model = mdl.learn(days, [0.2] * 24, 36)
+    ratio = model["recent"]["kwh"]
+    assert ratio == pytest.approx(1.3 * base["recent"]["kwh"], rel=0.05)
+    assert model["recent"]["cost"] == pytest.approx(ratio, rel=0.01)
+    assert model["recent"]["days"] == 7
+    temp = days[-1]["t"]
+    assert mdl.expected(model, temp, "kwh") == pytest.approx(mdl._table(model, temp, "kwh") * ratio)
+    # A week away is clamped, and days before a gap do not count.
+    for day in days[-7:]:
+        day["h"] = [0.0] * 24
+    assert mdl.learn(days, None, 36)["recent"]["kwh"] == mdl.RECENT_LIMITS[0]
+    gap = days[:-30] + days[-3:]
+    june = [(datetime(2026, 6, 1) + timedelta(days=k)).date().isoformat() for k in range(3)]
+    gap[-3:] = [dict(d, date=key) for d, key in zip(gap[-3:], june)]
+    recent = mdl.learn(gap, None, 36)["recent"]
+    assert recent["days"] == 0 and mdl.correction({"recent": recent}, "kwh") == 1.0
+
+
 def test_model_not_ready_without_history() -> None:
     model = mdl.learn(synthetic_days(5), None, 36)
     assert not model["ready"]
